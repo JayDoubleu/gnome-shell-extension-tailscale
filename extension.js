@@ -16,8 +16,14 @@ import {PinnedNodes} from './pinnedNodes.js';
 const POLL_INTERVAL_SECONDS = 5;
 const EXIT_NODE_MAX_HEIGHT = 300;
 
-function sortByHost(a, b) {
-    return (a.HostName ?? '').localeCompare(b.HostName ?? '');
+function nodeName(node) {
+    return node.HostName
+        || node.DNSName?.split('.')[0]
+        || node.ID || '';
+}
+
+function sortByName(a, b) {
+    return nodeName(a).localeCompare(nodeName(b));
 }
 
 const TOGGLE_SETTINGS = [
@@ -226,12 +232,6 @@ class TailscaleToggle extends QuickSettings.QuickMenuToggle {
         this._updatingPrefs = false;
     }
 
-    _nodeName(node) {
-        return node.HostName
-            || node.DNSName?.split('.')[0]
-            || node.ID;
-    }
-
     _selectExitNode(nodeId, displayName) {
         this._client.setExitNode(nodeId)
             .then(() => {
@@ -248,11 +248,11 @@ class TailscaleToggle extends QuickSettings.QuickMenuToggle {
         const activeId = status.ExitNodeStatus?.ID ?? null;
         const myUserId = status.Self?.UserID;
 
-        if (activeId && status.Peer) {
-            const activePeer = Object.values(status.Peer)
+        if (activeId) {
+            const activePeer = Object.values(status.Peer ?? {})
                 .find(p => p.ID === activeId);
             this._exitNodeSubmenu.label.text =
-                `Exit Node: ${activePeer?.HostName ?? activeId}`;
+                `Exit Node: ${activePeer ? nodeName(activePeer) : activeId}`;
         } else {
             this._exitNodeSubmenu.label.text = 'Exit Node: None';
         }
@@ -273,7 +273,7 @@ class TailscaleToggle extends QuickSettings.QuickMenuToggle {
             }
         }
 
-        ownNodes.sort(sortByHost);
+        ownNodes.sort(sortByName);
 
         this._exitNodeData = {activeId, ownNodes, externalByCountry};
 
@@ -369,7 +369,7 @@ class TailscaleToggle extends QuickSettings.QuickMenuToggle {
         const {activeId, externalByCountry} = this._exitNodeData;
         const country = this._selectedCountry;
         const nodes = (externalByCountry.get(country) ?? []).slice();
-        nodes.sort(sortByHost);
+        nodes.sort(sortByName);
 
         const backItem = new PopupMenu.PopupMenuItem('\u2190 Back');
         backItem.activate = (_event) => {
@@ -393,7 +393,7 @@ class TailscaleToggle extends QuickSettings.QuickMenuToggle {
             new PopupMenu.PopupSeparatorMenuItem());
 
         for (const node of nodes) {
-            const name = this._nodeName(node);
+            const name = nodeName(node);
             const item = new PopupMenu.PopupMenuItem(name);
             item.setOrnament(
                 node.ID === activeId
@@ -405,7 +405,7 @@ class TailscaleToggle extends QuickSettings.QuickMenuToggle {
     }
 
     _addPinnableNodeItem(node, activeId) {
-        const name = this._nodeName(node);
+        const name = nodeName(node);
         const isPinned = this._pinned.isNodePinned(node.ID);
 
         const item = new PopupMenu.PopupMenuItem(name);
